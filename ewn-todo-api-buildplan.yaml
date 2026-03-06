@@ -1,0 +1,490 @@
+# ============================================================
+# EWN Technical Assessment — Build Plan
+# TodoMVC REST API in C# / .NET 9
+# ============================================================
+# INSTRUCTIONS FOR CLAUDE COWORK:
+#   - Execute each step in order
+#   - After each step, STOP and wait for review
+#   - Each step maps to a git commit
+#   - The commit_message is a suggestion — Jarvis may adjust
+#   - Do not proceed to the next step until confirmed
+#   - If a step says "test checkpoint", run tests before stopping
+# ============================================================
+
+project:
+  name: EwnTodoApi
+  framework: .NET 9
+  pattern: Controllers (traditional MVC pattern)
+  data_store: In-memory (ConcurrentDictionary or similar)
+  test_framework: xUnit with FluentAssertions
+  documentation: Swagger / OpenAPI (Swashbuckle)
+  containerization: Docker + docker-compose
+
+# ============================================================
+# PHASE 1: Project Foundation
+# ============================================================
+
+steps:
+
+  - step: 1
+    title: "Initialize solution and project structure"
+    commit_message: "chore: initialize solution with API and test projects"
+    description: |
+      Create the .NET solution with two projects:
+        1. EwnTodoApi (Web API project, .NET 9)
+        2. EwnTodoApi.Tests (xUnit test project)
+      Add project reference from Tests to API.
+      Verify both projects build.
+    commands_hint: |
+      dotnet new sln -n EwnTodoApi
+      dotnet new webapi -n EwnTodoApi -controllers
+      dotnet new xunit -n EwnTodoApi.Tests
+      dotnet sln add EwnTodoApi/EwnTodoApi.csproj
+      dotnet sln add EwnTodoApi.Tests/EwnTodoApi.Tests.csproj
+      dotnet add EwnTodoApi.Tests reference EwnTodoApi
+    deliverables:
+      - EwnTodoApi.sln
+      - EwnTodoApi/ (API project with default template)
+      - EwnTodoApi.Tests/ (test project)
+      - .gitignore (dotnet template)
+    notes: |
+      Remove the default WeatherForecast controller and model.
+      Keep Program.cs clean — just the default builder with Swagger.
+
+  - step: 2
+    title: "Add README with development prerequisites"
+    commit_message: "docs: add README with prerequisites and setup instructions"
+    description: |
+      Create README.md with:
+        - Project overview (TodoMVC REST API)
+        - Prerequisites (.NET 9 SDK, Docker optional)
+        - How to run: dotnet run
+        - How to test: dotnet test
+        - How to run with Docker (placeholder — will update later)
+        - API documentation: note that Swagger UI is at /swagger
+    deliverables:
+      - README.md
+    notes: |
+      Keep it clean and concise.
+      The assessment explicitly asks for:
+        - Development prerequisites
+        - Single command to run
+        - Single command to test
+      This commit shows you think about docs early, not as an afterthought.
+
+# ============================================================
+# PHASE 2: Data Model & Core Service
+# ============================================================
+
+  - step: 3
+    title: "Define domain models"
+    commit_message: "feat: add Todo and TodoList domain models"
+    description: |
+      Create models:
+
+      Models/TodoList.cs:
+        - Id (Guid)
+        - Name (string)
+        - CreatedAt (DateTime)
+
+      Models/Todo.cs:
+        - Id (Guid)
+        - TodoListId (Guid)
+        - Title (string)
+        - IsCompleted (bool)
+        - CreatedAt (DateTime)
+        - UpdatedAt (DateTime?)
+    deliverables:
+      - EwnTodoApi/Models/Todo.cs
+      - EwnTodoApi/Models/TodoList.cs
+    notes: |
+      Keep models simple. No EF annotations needed — we're using in-memory store.
+
+  - step: 4
+    title: "Create DTOs and validation"
+    commit_message: "feat: add request/response DTOs with validation"
+    description: |
+      Create DTOs for request and response separation:
+
+      DTOs/CreateTodoRequest.cs:
+        - Title (required, max 255 chars, trimmed)
+
+      DTOs/UpdateTodoRequest.cs:
+        - Title (optional, max 255 chars, trimmed)
+        - IsCompleted (optional bool)
+
+      DTOs/TodoResponse.cs:
+        - Id, TodoListId, Title, IsCompleted, CreatedAt, UpdatedAt
+
+      DTOs/CreateTodoListRequest.cs:
+        - Name (required, max 100 chars)
+
+      DTOs/TodoListResponse.cs:
+        - Id, Name, CreatedAt
+
+      DTOs/PagedResponse.cs (generic):
+        - Items (List<T>)
+        - Page, PageSize, TotalCount, TotalPages
+
+      Use DataAnnotations for validation:
+        [Required], [MaxLength(255)], etc.
+    deliverables:
+      - EwnTodoApi/DTOs/ (all DTO files)
+    notes: |
+      The assessment says "server-side validation" and leaves rules up to you.
+      These are reasonable, defensible choices.
+      Trimming whitespace on Title is a nice touch — shows attention to real-world input.
+
+  - step: 5
+    title: "Implement in-memory data store service"
+    commit_message: "feat: add in-memory TodoService with CRUD operations"
+    description: |
+      Create a service layer with interface + implementation:
+
+      Services/ITodoService.cs — interface with methods:
+        - CreateList(name) -> TodoList
+        - GetLists() -> List<TodoList>
+        - GetList(listId) -> TodoList?
+        - CreateTodo(listId, title) -> Todo
+        - GetTodos(listId, status?, page, pageSize, sortBy, sortDir) -> PagedResult
+        - GetTodoById(listId, todoId) -> Todo?
+        - UpdateTodo(listId, todoId, title?, isCompleted?) -> Todo?
+        - MarkAllCompleted(listId) -> int (count updated)
+        - DeleteTodo(listId, todoId) -> bool
+        - DeleteCompleted(listId) -> int (count deleted)
+
+      Services/TodoService.cs — implementation:
+        - Use ConcurrentDictionary<Guid, TodoList> for lists
+        - Use ConcurrentDictionary<Guid, Todo> for todos
+        - Seed a default list "My Todos" on construction
+        - Implement paging: Skip/Take on filtered + sorted results
+        - Implement sorting: by createdAt (default), title, updatedAt
+        - Implement status filter: all (default), active, completed
+
+      Register as singleton in Program.cs (in-memory = shared state).
+    deliverables:
+      - EwnTodoApi/Services/ITodoService.cs
+      - EwnTodoApi/Services/TodoService.cs
+      - Updated Program.cs (DI registration)
+    notes: |
+      The interface is key — it shows you know how to write testable code.
+      ConcurrentDictionary gives thread safety for free.
+      The default "My Todos" list means the basic requirements work even
+      without explicitly creating a list first.
+
+  - step: 6
+    title: "Unit tests for TodoService"
+    commit_message: "test: add unit tests for TodoService"
+    test_checkpoint: true
+    description: |
+      Install FluentAssertions in test project:
+        dotnet add EwnTodoApi.Tests package FluentAssertions
+
+      Write tests for TodoService directly (no HTTP, no mocking needed):
+
+      TodoServiceTests.cs — test cases:
+        - Creates a todo with correct properties
+        - Rejects creation with invalid listId (returns null or throws)
+        - Gets all todos for a list
+        - Filters todos by status (active / completed)
+        - Updates todo title
+        - Updates todo completion status
+        - Update sets UpdatedAt timestamp
+        - Returns null when updating nonexistent todo
+        - Marks all todos completed
+        - Marks all completed returns count
+        - Deletes a specific todo
+        - Delete returns false for nonexistent todo
+        - Deletes only completed todos
+        - Deletes completed returns count
+        - Paging returns correct page and total count
+        - Sorting by title works ascending and descending
+        - Default list exists on initialization
+    deliverables:
+      - EwnTodoApi.Tests/TodoServiceTests.cs
+    notes: |
+      Run `dotnet test` and confirm all pass before committing.
+      These tests exercise the business logic without HTTP overhead.
+      This is what interviewers want to see — meaningful coverage, not just
+      "it returns 200."
+
+# ============================================================
+# PHASE 3: API Controllers
+# ============================================================
+
+  - step: 7
+    title: "Implement TodoListsController"
+    commit_message: "feat: add TodoListsController with create and list endpoints"
+    description: |
+      Controllers/TodoListsController.cs:
+        - [ApiController]
+        - [Route("api/v1/lists")]
+        - POST / — create a list (returns 201 with location header)
+        - GET / — get all lists
+      
+      Map domain models to response DTOs in the controller.
+      Use [FromBody] for request DTOs.
+      Return appropriate status codes:
+        - 201 Created (with Location header) for POST
+        - 200 OK for GET
+        - 400 Bad Request (automatic via [ApiController] validation)
+    deliverables:
+      - EwnTodoApi/Controllers/TodoListsController.cs
+    notes: |
+      Keep controllers thin — they delegate to ITodoService.
+      The [ApiController] attribute gives you automatic model validation
+      and 400 responses for free.
+
+  - step: 8
+    title: "Implement TodosController — CRUD operations"
+    commit_message: "feat: add TodosController with full CRUD operations"
+    description: |
+      Controllers/TodosController.cs:
+        - [ApiController]
+        - [Route("api/v1/lists/{listId}/todos")]
+
+      Endpoints:
+        POST   /                    — Create todo (201)
+        GET    /                    — Get todos with query params:
+                                      ?status=all|active|completed
+                                      &page=1&pageSize=10
+                                      &sortBy=createdAt|title|updatedAt
+                                      &sortDirection=asc|desc
+        PUT    /{todoId}            — Update todo (200, or 404)
+        DELETE /{todoId}            — Delete todo (204, or 404)
+        PUT    /mark-all-completed  — Mark all completed (200, returns count)
+        DELETE /completed           — Delete completed (200, returns count)
+
+      Handle 404 when listId or todoId not found.
+      Validate query params (page > 0, pageSize 1-100, valid sortBy values).
+    deliverables:
+      - EwnTodoApi/Controllers/TodosController.cs
+    notes: |
+      Return 404 with a ProblemDetails body for not-found cases.
+      For mark-all-completed and delete-completed, returning the count
+      of affected items is a nice UX touch.
+
+  - step: 9
+    title: "Configure Swagger documentation"
+    commit_message: "docs: configure Swagger with API metadata and XML comments"
+    description: |
+      Update Program.cs:
+        - Add XML comment generation in .csproj
+        - Configure Swagger to include XML comments
+        - Add API info: title "EWN Todo API", version "v1", description
+
+      Add XML doc comments to all controller methods:
+        - <summary> for each endpoint
+        - <param> for route/query parameters
+        - <response code="200"> etc. for response types
+        - [ProducesResponseType] attributes on each action
+
+      Verify Swagger UI renders correctly at /swagger.
+    deliverables:
+      - Updated EwnTodoApi.csproj (XML doc generation)
+      - Updated Program.cs (Swagger config)
+      - Updated controllers (XML comments + ProducesResponseType)
+    notes: |
+      The assessment asks for API documentation.
+      Swagger + XML comments is the standard .NET approach.
+      This is the kind of polish that separates "I did the task" from
+      "I'd ship this."
+
+  - step: 10
+    title: "Controller integration tests"
+    commit_message: "test: add controller unit tests"
+    test_checkpoint: true
+    description: |
+      Add tests that validate controller behavior:
+
+      Option A (simpler): Test controllers directly by newing them up
+        with a real TodoService instance. Test return types, status codes.
+
+      Option B (more thorough): Use WebApplicationFactory<Program> for
+        integration-style tests that hit the HTTP pipeline.
+
+      Recommended: Option A for speed, but either is fine.
+
+      TodosControllerTests.cs — test cases:
+        - POST returns 201 with created todo
+        - POST returns 400 for missing title
+        - POST returns 400 for title exceeding 255 chars
+        - GET returns paged results
+        - GET filters by status correctly
+        - PUT returns 200 with updated todo
+        - PUT returns 404 for nonexistent todo
+        - DELETE returns 204
+        - DELETE returns 404 for nonexistent todo
+        - Mark all completed returns count
+        - Delete completed returns count
+    deliverables:
+      - EwnTodoApi.Tests/TodosControllerTests.cs
+    notes: |
+      Run `dotnet test` and confirm all pass.
+      These tests validate the HTTP contract — status codes, response shapes.
+      Combined with step 6 service tests, you have solid coverage.
+
+# ============================================================
+# PHASE 4: Stretch Goals
+# ============================================================
+
+  - step: 11
+    title: "Add API versioning"
+    commit_message: "feat: add API versioning via URL path"
+    description: |
+      Install: dotnet add EwnTodoApi package Asp.Versioning.Mvc
+      Install: dotnet add EwnTodoApi package Asp.Versioning.Mvc.ApiExplorer
+
+      Configure in Program.cs:
+        - URL segment versioning (api/v1/...)
+        - Default version 1.0
+        - Report API versions in response headers
+
+      Update controllers:
+        - Add [ApiVersion("1.0")] to existing controllers
+
+      Swagger should show version grouping.
+    deliverables:
+      - Updated Program.cs
+      - Updated controllers (version attributes)
+    notes: |
+      This is low-effort, high-signal. Shows you think about API evolution.
+      URL path versioning (v1, v2) is the most common and readable approach.
+
+  - step: 12
+    title: "Add rate limiting"
+    commit_message: "feat: add rate limiting middleware"
+    description: |
+      Use built-in .NET 9 rate limiting middleware.
+
+      Configure in Program.cs:
+        - Fixed window rate limiter
+        - 100 requests per minute per IP (reasonable default)
+        - Return 429 Too Many Requests when exceeded
+        - Add RateLimiter to Swagger docs
+
+      Apply globally or per-controller as appropriate.
+    deliverables:
+      - Updated Program.cs
+    notes: |
+      .NET 9 has this built in — no extra packages needed.
+      Keep the limits generous. The point is showing you know it exists
+      and can configure it, not that you've tuned it for production.
+
+  - step: 13
+    title: "Add rate limiting and versioning tests"
+    commit_message: "test: add tests for rate limiting and versioning"
+    test_checkpoint: true
+    description: |
+      Add targeted tests:
+        - Request with v1 in URL returns 200
+        - Response headers include api-supported-versions
+        - (Optional) Rate limit test — if using WebApplicationFactory,
+          send burst of requests and verify 429 response
+    deliverables:
+      - EwnTodoApi.Tests/VersioningTests.cs (or add to existing)
+    notes: |
+      Keep these light. They exist to show awareness, not to be exhaustive.
+
+# ============================================================
+# PHASE 5: Docker & Final Polish
+# ============================================================
+
+  - step: 14
+    title: "Add Dockerfile and docker-compose"
+    commit_message: "chore: add Docker support with single-command startup"
+    description: |
+      Dockerfile (multi-stage build):
+        - Stage 1: sdk image, restore + build + publish
+        - Stage 2: aspnet runtime image, copy published output, expose port
+
+      docker-compose.yml:
+        - Single service: api
+        - Build from Dockerfile
+        - Map port 8080:8080 (or 5000:5000)
+        - Environment: ASPNETCORE_ENVIRONMENT=Development (so Swagger shows)
+
+      .dockerignore:
+        - bin/, obj/, .git, etc.
+    deliverables:
+      - Dockerfile
+      - docker-compose.yml
+      - .dockerignore
+    notes: |
+      The money command: `docker compose up --build`
+      One command to run the API and view docs. That's what they asked for.
+
+  - step: 15
+    title: "Final README update and polish"
+    commit_message: "docs: finalize README with complete setup and usage guide"
+    description: |
+      Update README.md with final content:
+
+      Sections:
+        - Overview
+        - Prerequisites (.NET 9 SDK or Docker)
+        - Quick Start
+            Running with .NET CLI: `dotnet run --project EwnTodoApi`
+            Running with Docker: `docker compose up --build`
+        - Running Tests: `dotnet test`
+        - API Documentation: Swagger UI at http://localhost:<port>/swagger
+        - API Endpoints (brief table of all routes)
+        - Design Decisions
+            - In-memory store (and why)
+            - Controller pattern (and why)
+            - Versioning strategy
+            - Validation approach
+        - Stretch Goals Implemented (list what you did)
+
+    deliverables:
+      - Updated README.md
+    notes: |
+      The Design Decisions section is your secret weapon.
+      It shows you made intentional choices, not just "whatever the template gave me."
+      Keep each decision to 1-2 sentences.
+      This is also interview prep — you'll likely be asked "why did you..."
+
+  - step: 16
+    title: "Final review pass"
+    commit_message: "chore: clean up code formatting and unused references"
+    description: |
+      Review pass:
+        - Remove any unused `using` statements
+        - Consistent code formatting
+        - No TODO comments left behind
+        - No commented-out code
+        - All tests pass: `dotnet test`
+        - Docker build works: `docker compose up --build`
+        - Swagger loads and shows all endpoints
+        - Test a few endpoints manually via Swagger UI
+    deliverables:
+      - Any minor cleanup edits
+    notes: |
+      This is the "would I be embarrassed if someone read this" pass.
+      Small commit, but it shows discipline.
+
+# ============================================================
+# COMMIT HISTORY SUMMARY
+# What the reviewers will see:
+# ============================================================
+#
+#  1. chore: initialize solution with API and test projects
+#  2. docs: add README with prerequisites and setup instructions
+#  3. feat: add Todo and TodoList domain models
+#  4. feat: add request/response DTOs with validation
+#  5. feat: add in-memory TodoService with CRUD operations
+#  6. test: add unit tests for TodoService
+#  7. feat: add TodoListsController with create and list endpoints
+#  8. feat: add TodosController with full CRUD operations
+#  9. docs: configure Swagger with API metadata and XML comments
+# 10. test: add controller unit tests
+# 11. feat: add API versioning via URL path
+# 12. feat: add rate limiting middleware
+# 13. test: add tests for rate limiting and versioning
+# 14. chore: add Docker support with single-command startup
+# 15. docs: finalize README with complete setup and usage guide
+# 16. chore: clean up code formatting and unused references
+#
+# This tells a story: foundation → models → logic → tests →
+# API → more tests → stretch goals → packaging → polish
+# ============================================================
