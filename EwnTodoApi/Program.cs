@@ -1,10 +1,22 @@
+using System.Reflection;
 using EwnTodoApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo
+    {
+        Title = "EWN Todo API",
+        Version = "v1",
+        Description = "A TodoMVC REST API built with .NET 9. Supports full CRUD operations, filtering, sorting, pagination, and bulk actions."
+    });
+
+    var xmlFilename = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xmlFilename));
+});
 builder.Services.AddSingleton<ITodoService, TodoService>();
 
 var app = builder.Build();

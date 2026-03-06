@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EwnTodoApi.Controllers;
 
+/// <summary>
+/// Manages todo lists.
+/// </summary>
 [ApiController]
 [Route("api/v1/lists")]
 public class TodoListsController : ControllerBase
@@ -15,6 +18,12 @@ public class TodoListsController : ControllerBase
         _todoService = todoService;
     }
 
+    /// <summary>
+    /// Creates a new todo list.
+    /// </summary>
+    /// <param name="request">The list creation request containing the list name.</param>
+    /// <response code="201">The list was created successfully.</response>
+    /// <response code="400">The request body is invalid.</response>
     [HttpPost]
     [ProducesResponseType(typeof(TodoListResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -32,6 +41,10 @@ public class TodoListsController : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { }, response);
     }
 
+    /// <summary>
+    /// Gets all todo lists.
+    /// </summary>
+    /// <response code="200">Returns all todo lists.</response>
     [HttpGet]
     [ProducesResponseType(typeof(List<TodoListResponse>), StatusCodes.Status200OK)]
     public IActionResult GetAll()

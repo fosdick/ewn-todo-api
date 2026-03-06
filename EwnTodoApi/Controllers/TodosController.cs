@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EwnTodoApi.Controllers;
 
+/// <summary>
+/// Manages todos within a specific todo list.
+/// </summary>
 [ApiController]
 [Route("api/v1/lists/{listId}/todos")]
 public class TodosController : ControllerBase
@@ -25,6 +28,14 @@ public class TodosController : ControllerBase
         _todoService = todoService;
     }
 
+    /// <summary>
+    /// Creates a new todo in the specified list.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <param name="request">The todo creation request containing the title.</param>
+    /// <response code="201">The todo was created successfully.</response>
+    /// <response code="400">The request body is invalid.</response>
+    /// <response code="404">The specified list was not found.</response>
     [HttpPost]
     [ProducesResponseType(typeof(TodoResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -45,6 +56,18 @@ public class TodosController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { listId, todoId = todo!.Id }, response);
     }
 
+    /// <summary>
+    /// Gets all todos in the specified list with optional filtering, sorting, and pagination.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <param name="status">Filter by status: all, active, or completed.</param>
+    /// <param name="page">Page number (must be greater than 0). Default: 1.</param>
+    /// <param name="pageSize">Number of items per page (1–100). Default: 10.</param>
+    /// <param name="sortBy">Sort field: createdAt, title, or updatedAt. Default: createdAt.</param>
+    /// <param name="sortDirection">Sort direction: asc or desc. Default: asc.</param>
+    /// <response code="200">Returns the paged list of todos.</response>
+    /// <response code="400">One or more query parameters are invalid.</response>
+    /// <response code="404">The specified list was not found.</response>
     [HttpGet]
     [ProducesResponseType(typeof(PagedResponse<TodoResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -112,6 +135,13 @@ public class TodosController : ControllerBase
         return Ok(response);
     }
 
+    /// <summary>
+    /// Gets a specific todo by ID.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <param name="todoId">The ID of the todo.</param>
+    /// <response code="200">Returns the requested todo.</response>
+    /// <response code="404">The todo or list was not found.</response>
     [HttpGet("{todoId}")]
     [ProducesResponseType(typeof(TodoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -129,6 +159,15 @@ public class TodosController : ControllerBase
         return Ok(MapToResponse(todo));
     }
 
+    /// <summary>
+    /// Updates an existing todo.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <param name="todoId">The ID of the todo to update.</param>
+    /// <param name="request">The update request. Both fields are optional for partial updates.</param>
+    /// <response code="200">The todo was updated successfully.</response>
+    /// <response code="400">The request body is invalid.</response>
+    /// <response code="404">The todo or list was not found.</response>
     [HttpPut("{todoId}")]
     [ProducesResponseType(typeof(TodoResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -147,6 +186,13 @@ public class TodosController : ControllerBase
         return Ok(MapToResponse(updated));
     }
 
+    /// <summary>
+    /// Deletes a specific todo.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <param name="todoId">The ID of the todo to delete.</param>
+    /// <response code="204">The todo was deleted successfully.</response>
+    /// <response code="404">The todo or list was not found.</response>
     [HttpDelete("{todoId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -164,6 +210,12 @@ public class TodosController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>
+    /// Marks all todos in the specified list as completed.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <response code="200">Returns the count of todos that were marked as completed.</response>
+    /// <response code="404">The specified list was not found.</response>
     [HttpPut("mark-all-completed")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -181,6 +233,12 @@ public class TodosController : ControllerBase
         return Ok(new { count });
     }
 
+    /// <summary>
+    /// Deletes all completed todos in the specified list.
+    /// </summary>
+    /// <param name="listId">The ID of the todo list.</param>
+    /// <response code="200">Returns the count of todos that were deleted.</response>
+    /// <response code="404">The specified list was not found.</response>
     [HttpDelete("completed")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
