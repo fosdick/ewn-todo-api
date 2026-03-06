@@ -1,3 +1,4 @@
+using Asp.Versioning;
 using EwnTodoApi.DTOs;
 using EwnTodoApi.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +9,8 @@ namespace EwnTodoApi.Controllers;
 /// Manages todo lists.
 /// </summary>
 [ApiController]
-[Route("api/v1/lists")]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/lists")]
 public class TodoListsController : ControllerBase
 {
     private readonly ITodoService _todoService;
